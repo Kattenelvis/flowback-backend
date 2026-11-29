@@ -124,7 +124,7 @@ class UserForgotPasswordVerifyApi(APIView):
         serializers.is_valid(raise_exception=True)
 
         user = user_forgot_password_verify(**serializers.validated_data)
-        token, created = AuthToken.objects.create(user=user)[1]
+        token = AuthToken.objects.create(user=user)[1]
 
         return Response(status=status.HTTP_200_OK, data=token)
 
