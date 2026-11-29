@@ -15,12 +15,12 @@ from flowback.group.tests.factories import GroupThreadFactory, GroupUserFactory,
 from flowback.notification.models import NotificationObject, Notification, NotificationSubscription, NotificationChannel
 from flowback.poll.models import Poll
 from flowback.poll.tests.factories import PollFactory
-from flowback.user.models import User
+from flowback.user.models import User, PasswordReset
 from flowback.user.services import user_create, user_create_verify, user_delete
 from flowback.user.tests.factories import UserFactory
 from flowback.user.views.home import UserHomeFeedAPI
 from flowback.user.views.user import UserDeleteAPI, UserUpdateApi, UserGetApi, UserNotificationSubscribeAPI, \
-    UserCreateApi, UserCreateVerifyApi, UserLoginAPI
+    UserCreateApi, UserCreateVerifyApi, UserLoginAPI, UserForgotPasswordVerifyApi
 from flowback.user.models import OnboardUser
 
 
@@ -59,6 +59,26 @@ class UserTest(APITestCase):
         self.assertEqual(wrong_password.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(unknown_user.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(wrong_password.data, unknown_user.data)
+
+    def test_forgot_password_verify(self):
+        password_reset = PasswordReset.objects.create(user=self.user_one)
+        data = dict(verification_code=str(password_reset.verification_code), password="NewPassword!=27")
+
+        response = generate_request(UserForgotPasswordVerifyApi, data=data)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.user_one.refresh_from_db()
+        self.assertTrue(self.user_one.check_password(data['password']))
+
+        # The response is a login token for the user
+        request = APIRequestFactory().get('', headers=dict(Authorization=f'Token {response.data}'))
+        response = UserGetApi.as_view()(request)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['id'], self.user_one.id)
+
+        # A code works only once
+        response = generate_request(UserForgotPasswordVerifyApi, data=dict(data, password="OtherPassword!=27"))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_user_delete(self):
         user = self.user_one
